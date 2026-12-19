@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TubeBatch Studio — Downloader em Lote do YouTube</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="bg-glow bg-glow-1" aria-hidden="true"></div>
+  <div class="bg-glow bg-glow-2" aria-hidden="true"></div>
+
+  <header class="app-header">
+    <div class="container header-inner">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            <polyline points="7 10 12 15 17 10" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            <line x1="12" y1="15" x2="12" y2="3" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+        <div>
+          <h1>TubeBatch Studio</h1>
+          <p class="brand-subtitle">Downloads simultâneos do YouTube em áudio e vídeo</p>
+        </div>
+      </div>
+
+      <div class="header-controls">
+        <div id="envBadge" class="env-badge env-loading" title="Verificando ferramentas locais">
+          <span class="status-dot"></span>
+          <span id="envBadgeText">Verificando motor...</span>
+        </div>
+
+        <label class="concurrency-control" for="concurrencySelect">
+          <span>Simultâneos</span>
+          <select id="concurrencySelect">
+            <option value="1">1</option>
+            <option value="2" selected>2</option>
+            <option value="3">3</option>
+            <option value="4">4</option>
+          </select>
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-layout">
+    <section class="card composer-card" aria-labelledby="composerTitle">
+      <div class="card-head">
+        <div>
+          <h2 id="composerTitle">Adicionar Links do YouTube</h2>
+          <p class="card-subtitle">Cole vários links (um por linha ou separados por espaço/vírgula) ou arraste um arquivo <code>.txt</code>.</p>
+        </div>
+        <div class="composer-quick-actions">
+          <button type="button" id="pasteBtn" class="btn btn-ghost btn-sm">Colar</button>
+          <button type="button" id="clearInputBtn" class="btn btn-ghost btn-sm">Limpar</button>
+        </div>
+      </div>
+
+      <div class="textarea-wrap" id="dropZone">
+        <textarea
+          id="urlsInput"
+          rows="5"
+          spellcheck="false"
+          placeholder="https://www.youtube.com/watch?v=...&#10;https://youtu.be/...&#10;https://www.youtube.com/playlist?list=..."
+        ></textarea>
+        <div class="drop-overlay" id="dropOverlay">Solte aqui os links ou arquivo .txt</div>
+      </div>
+
+      <div class="input-meta-row">
+        <div class="url-counter">
+          <span id="validUrlCount" class="badge badge-accent">0 links válidos</span>
+          <span id="invalidUrlCount" class="badge badge-warn hidden">0 ignorados</span>
+        </div>
+        <label class="checkbox-control">
+          <input type="checkbox" id="expandPlaylistsCheckbox" />
+          <span>Expandir playlists em vídeos individuais</span>
+        </label>
+      </div>
+
+      <div class="format-configurator">
+        <div class="format-top-row">
+          <div class="category-tabs" role="tablist" aria-label="Categoria de formato">
+            <button type="button" class="cat-tab active" data-category="audio" role="tab" aria-selected="true">
+              Áudio
+            </button>
+            <button type="button" class="cat-tab" data-category="video" role="tab" aria-selected="false">
+              Vídeo
+            </button>
+          </div>
+
+          <label class="quality-field" for="globalQualitySelect">
+            <span>Qualidade</span>
+            <select id="globalQualitySelect"></select>
+          </label>
+        </div>
+
+        <div id="formatPills" class="format-pills" role="radiogroup" aria-label="Formato desejado"></div>
+      </div>
+
+      <div class="composer-actions">
+        <button type="button" id="downloadNowBtn" class="btn btn-primary btn-lg" disabled>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            <polyline points="7 10 12 15 17 10" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            <line x1="12" y1="15" x2="12" y2="3" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span>Baixar Agora</span>
+        </button>
+        <button type="button" id="addToListBtn" class="btn btn-secondary btn-lg" disabled>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <line x1="12" y1="5" x2="12" y2="19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            <line x1="5" y1="12" x2="19" y2="12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+          <span>Adicionar à Lista</span>
+        </button>
+      </div>
+    </section>
+
+    <section class="card queue-card" aria-labelledby="queueTitle">
+      <div class="queue-header">
+        <div>
+          <h2 id="queueTitle">Fila e Downloads</h2>
+          <p class="card-subtitle">Personalize o formato de cada item individualmente ou baixe tudo em ZIP.</p>
+        </div>
+
+        <div class="queue-toolbar">
+          <button type="button" id="startReadyBtn" class="btn btn-secondary btn-sm hidden">
+            Iniciar Prontos
+          </button>
+          <button type="button" id="downloadZipBtn" class="btn btn-primary btn-sm hidden">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              <polyline points="7 10 12 15 17 10" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              <line x1="12" y1="15" x2="12" y2="3" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <span>Baixar Todos (.ZIP)</span>
+          </button>
+          <button type="button" id="clearCompletedBtn" class="btn btn-ghost btn-sm hidden">
+            Limpar Concluídos
+          </button>
+          <button type="button" id="clearAllBtn" class="btn btn-ghost btn-sm hidden">
+            Limpar Tudo
+          </button>
+        </div>
+      </div>
+
+      <div class="filter-tabs" role="tablist" aria-label="Filtrar fila">
+        <button type="button" class="filter-tab active" data-filter="all">
+          Todos <span class="tab-count" id="countAll">0</span>
+        </button>
+        <button type="button" class="filter-tab" data-filter="active">
+          Ativos <span class="tab-count" id="countActive">0</span>
+        </button>
+        <button type="button" class="filter-tab" data-filter="completed">
+          Concluídos <span class="tab-count" id="countCompleted">0</span>
+        </button>
+        <button type="button" class="filter-tab" data-filter="error">
+          Erros <span class="tab-count" id="countError">0</span>
+        </button>
+      </div>
+
+      <div id="jobsList" class="jobs-list">
+        <div class="empty-state" id="emptyState">
+          <div class="empty-icon" aria-hidden="true">
+            <svg width="40" height="40" viewBox="0 0 24 24" fill="none">
+              <rect x="2" y="4" width="20" height="16" rx="3" stroke="currentColor" stroke-width="1.6"/>
+              <polygon points="10 9 16 12 10 15 10 9" fill="currentColor"/>
+            </svg>
+          </div>
+          <h3>Nenhum download na fila</h3>
+          <p>Cole um ou mais links do YouTube acima, escolha o formato desejado (MP3, WAV, MP4, etc.) e clique em <strong>Baixar Agora</strong>.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
