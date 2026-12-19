@@ -3,20 +3,71 @@ const path = require('path');
 const crypto = require('crypto');
 const EventEmitter = require('events');
 const archiver = require('archiver');
-const { DOWNLOADS_DIR, FORMATS } = require('./config');
+const { DOWNLOADS_DIR, FORMATS, IS_NETLIFY, DEFAULT_CONCURRENCY } = require('./config');
 const ytDlpService = require('./ytDlpService');
 
 const ACTIVE_STATUSES = new Set(['queued', 'downloading', 'converting']);
+const NETLIFY_MAX_COMPLETED_BYTES = 250 * 1024 * 1024;
 
 class DownloadManager extends EventEmitter {
   constructor() {
     super();
     this.jobs = new Map();
     this.processes = new Map();
-    this.concurrency = 2;
+    this.concurrency = DEFAULT_CONCURRENCY;
     this.pumpScheduled = false;
+    this.idleWaiters = [];
 
     fs.mkdirSync(DOWNLOADS_DIR, { recursive: true });
+  }
+
+  hasActiveJobs() {
+    for (const job of this.jobs.values()) {
+      if (ACTIVE_STATUSES.has(job.status)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  waitForIdle() {
+    if (!this.hasActiveJobs()) {
+      return Promise.resolve();
+    }
+    return new Promise((resolve) => {
+      this.idleWaiters.push(resolve);
+    });
+  }
+
+  notifyIdleIfDone() {
+    if (!this.hasActiveJobs() && this.idleWaiters.length > 0) {
+      const waiters = this.idleWaiters;
+      this.idleWaiters = [];
+      for (const resolve of waiters) {
+        resolve();
+      }
+    }
+  }
+
+  pruneOldCompletedFiles() {
+    if (!IS_NETLIFY) return;
+    const completed = Array.from(this.jobs.values())
+      .filter((job) => job.status === 'completed' && job.filePath && fs.existsSync(job.filePath))
+      .sort((a, b) => a.updatedAt - b.updatedAt);
+
+    let totalBytes = completed.reduce((sum, job) => sum + (job.fileSize || 0), 0);
+    for (const job of completed) {
+      if (totalBytes <= NETLIFY_MAX_COMPLETED_BYTES) break;
+      totalBytes -= job.fileSize || 0;
+      this.cleanupJobDir(job.id);
+      job.filePath = null;
+      job.fileName = null;
+      job.fileSize = null;
+      job.status = 'cancelled';
+      job.error = 'Arquivo removido automaticamente para liberar espaço temporário (/tmp) no Netlify.';
+      job.updatedAt = Date.now();
+      this.emit('job:updated', this.serializeJob(job));
+    }
   }
 
   /**
@@ -246,6 +297,7 @@ class DownloadManager extends EventEmitter {
     const serialized = this.serializeJob(job);
     this.emit('job:updated', serialized);
     this.schedulePump();
+    this.notifyIdleIfDone();
     return serialized;
   }
 
@@ -286,6 +338,7 @@ class DownloadManager extends EventEmitter {
     const serialized = this.serializeJob(job);
     this.emit('job:updated', serialized);
     this.schedulePump();
+    this.notifyIdleIfDone();
     return serialized;
   }
 
@@ -309,6 +362,7 @@ class DownloadManager extends EventEmitter {
     this.jobs.delete(id);
     this.emit('job:removed', { id });
     this.schedulePump();
+    this.notifyIdleIfDone();
   }
 
   clearJobs(scope = 'completed') {
@@ -332,6 +386,7 @@ class DownloadManager extends EventEmitter {
       }
     }
     this.schedulePump();
+    this.notifyIdleIfDone();
     return removedIds;
   }
 
@@ -417,7 +472,9 @@ class DownloadManager extends EventEmitter {
           current.fileSize = fileSize;
           current.updatedAt = Date.now();
           this.emit('job:updated', this.serializeJob(current));
+          this.pruneOldCompletedFiles();
           this.schedulePump();
+          this.notifyIdleIfDone();
         },
         onError: (errorMsg) => {
           this.processes.delete(job.id);
@@ -430,6 +487,7 @@ class DownloadManager extends EventEmitter {
           current.updatedAt = Date.now();
           this.emit('job:updated', this.serializeJob(current));
           this.schedulePump();
+          this.notifyIdleIfDone();
         },
       });
 
@@ -449,6 +507,7 @@ class DownloadManager extends EventEmitter {
         this.emit('job:updated', this.serializeJob(current));
       }
       this.schedulePump();
+      this.notifyIdleIfDone();
     }
   }
 

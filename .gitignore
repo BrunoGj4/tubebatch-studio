@@ -1,3 +1,5 @@
 node_modules/
 bin/
 downloads/
+.netlify/
+netlify/server/bin/

@@ -49,3 +49,23 @@ Se o YouTube mudar sua API e algum download passar a falhar, atualize o `yt-dlp.
 ```powershell
 .\bin\yt-dlp.exe -U
 ```
+
+## Deploy no Netlify (Netlify Server)
+
+O projeto já inclui [netlify.toml](netlify.toml), [scripts/netlify-build.mjs](scripts/netlify-build.mjs) e [netlify/server/index.mjs](netlify/server/index.mjs) para rodar o frontend estático (`public/`) junto com o backend Express via **Netlify Server (Early Access, Node.js 24+)** em `/api/*`.
+
+### Como publicar
+
+1. Acesse https://app.netlify.com/start e clique em **Import an existing project**.
+2. Conecte ao GitHub e selecione **`BrunoGj4/tubebatch-studio`**.
+3. O Netlify detectará automaticamente o `netlify.toml` (Node 24, build `node scripts/netlify-build.mjs`, diretório publicado `public` e Netlify Server em `/api/*`).
+4. Clique em **Deploy site**.
+
+Durante o build no Linux, o script copia `ffmpeg`/`ffprobe` (`ffmpeg-static`/`ffprobe-static`) e baixa o `yt-dlp_linux` para `netlify/server/bin/`.
+
+### Limitações do plano Free no Netlify
+
+- **Armazenamento temporário:** `/tmp` tem limite de **512 MB** (com limpeza automática de downloads concluídos antigos acima de `250 MB`).
+- **Escala para zero:** após **5 minutos** sem uso, a instância é encerrada e a fila em memória/arquivos em `/tmp` são perdidos.
+- **Bloqueio anti-bot do YouTube:** IPs de servidores em nuvem podem receber *"Sign in to confirm you're not a bot"*. Se acontecer, exporte seus cookies do YouTube no formato Netscape, converta para Base64 e cadastre a variável de ambiente **`YOUTUBE_COOKIES_B64`** no Netlify (**Site configuration → Environment variables**, marcada como secreta e com escopo **Functions**). Em seguida, faça um redeploy.
+- Para uso contínuo sem limites de `/tmp` ou bloqueio de IP, o modo local (`iniciar.bat`) continua funcionando normalmente.

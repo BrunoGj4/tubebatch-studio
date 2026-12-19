@@ -1,4 +1,5 @@
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { execFile, spawn } = require('child_process');
 const {
@@ -23,6 +24,37 @@ const MAX_PLAYLIST_ENTRIES = 100;
 
 let envCache = null;
 let envPromise = null;
+let cookiesPathCache;
+
+/**
+ * Materialize optional YouTube cookies from env vars into a temp file once per process.
+ */
+function getCookiesFilePath() {
+  if (cookiesPathCache !== undefined) {
+    return cookiesPathCache;
+  }
+
+  let raw = '';
+  if (process.env.YOUTUBE_COOKIES_B64 && process.env.YOUTUBE_COOKIES_B64.trim()) {
+    try {
+      raw = Buffer.from(process.env.YOUTUBE_COOKIES_B64.trim(), 'base64').toString('utf8');
+    } catch {
+      raw = '';
+    }
+  } else if (process.env.YOUTUBE_COOKIES && process.env.YOUTUBE_COOKIES.trim()) {
+    raw = process.env.YOUTUBE_COOKIES;
+  }
+
+  if (!raw.trim()) {
+    cookiesPathCache = null;
+    return null;
+  }
+
+  const filePath = path.join(os.tmpdir(), 'tubebatch-yt-cookies.txt');
+  fs.writeFileSync(filePath, raw, { mode: 0o600 });
+  cookiesPathCache = filePath;
+  return filePath;
+}
 
 /**
  * Build child process environment ensuring UTF-8 output on Windows.
@@ -224,6 +256,13 @@ function translateErrorMessage(rawError) {
   if (lower.includes('video unavailable') || lower.includes('this video is not available')) {
     return 'Vídeo indisponível ou removido do YouTube.';
   }
+  if (
+    lower.includes("sign in to confirm you're not a bot") ||
+    lower.includes('sign in to confirm you\u2019re not a bot') ||
+    lower.includes('not a bot')
+  ) {
+    return 'O YouTube bloqueou o IP do servidor em nuvem (verificação anti-bot). Configure a variável YOUTUBE_COOKIES_B64 no Netlify (escopo Functions) ou execute localmente via iniciar.bat.';
+  }
   if (lower.includes('sign in to confirm your age') || lower.includes('age-restricted')) {
     return 'Vídeo com restrição de idade (requer login no YouTube).';
   }
@@ -265,6 +304,10 @@ async function inspectUrl(url, { expandPlaylists = false } = {}) {
 
   if (envInfo.supportsJsRuntimes && NODE_PATH) {
     args.push('--js-runtimes', `node:${NODE_PATH}`);
+  }
+  const cookiesPath = getCookiesFilePath();
+  if (cookiesPath) {
+    args.push('--cookies', cookiesPath);
   }
   args.push('--', url);
 
@@ -334,6 +377,11 @@ function buildDownloadArgs(job, outputDir, supportsJsRuntimes) {
 
   if (supportsJsRuntimes && NODE_PATH) {
     args.push('--js-runtimes', `node:${NODE_PATH}`);
+  }
+
+  const cookiesPath = getCookiesFilePath();
+  if (cookiesPath) {
+    args.push('--cookies', cookiesPath);
   }
 
   if (formatSpec.category === 'audio') {

@@ -1,0 +1,15 @@
+"$schema" = "https://open-api.netlify.com/netlify.schema.json"
+
+[build]
+  publish = "public"
+  command = "node scripts/netlify-build.mjs"
+
+[build.environment]
+  NODE_VERSION = "24"
+
+[server]
+  size = "small"
+
+[server.scale]
+  min = 0
+  max = 1

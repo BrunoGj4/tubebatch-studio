@@ -1,27 +1,60 @@
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 
 const ROOT_DIR = path.resolve(__dirname, '..');
 const BIN_DIR = path.join(ROOT_DIR, 'bin');
-const DOWNLOADS_DIR = path.join(ROOT_DIR, 'downloads');
+const IS_NETLIFY = Boolean(
+  process.env.NETLIFY || process.env.NETLIFY_SERVER || process.env.AWS_LAMBDA_FUNCTION_NAME
+);
+const DOWNLOADS_DIR =
+  process.env.DOWNLOADS_DIR ||
+  (IS_NETLIFY ? path.join(os.tmpdir(), 'tubebatch-downloads') : path.join(ROOT_DIR, 'downloads'));
+const DEFAULT_CONCURRENCY = IS_NETLIFY ? 1 : 2;
 const PORT = Number(process.env.PORT) || 3000;
 
 /**
- * Resolve an executable binary preferring local ./bin/ before falling back to PATH.
+ * Resolve an executable binary checking TUBEBATCH_BIN_DIR, local ./bin/,
+ * optional static npm package path, and finally PATH.
  */
-function resolveBinary(names) {
-  for (const name of names) {
-    const localPath = path.join(BIN_DIR, name);
-    if (fs.existsSync(localPath)) {
-      return localPath;
+function resolveBinary(baseName, optionalPackageResolver = null) {
+  const names =
+    process.platform === 'win32'
+      ? [`${baseName}.exe`, baseName]
+      : [baseName, `${baseName}.exe`];
+
+  const searchDirs = [];
+  if (process.env.TUBEBATCH_BIN_DIR) {
+    searchDirs.push(process.env.TUBEBATCH_BIN_DIR);
+  }
+  searchDirs.push(BIN_DIR);
+
+  for (const dir of searchDirs) {
+    for (const name of names) {
+      const candidate = path.join(dir, name);
+      if (fs.existsSync(candidate)) {
+        return candidate;
+      }
     }
   }
+
+  if (typeof optionalPackageResolver === 'function') {
+    try {
+      const pkgPath = optionalPackageResolver();
+      if (pkgPath && fs.existsSync(pkgPath)) {
+        return pkgPath;
+      }
+    } catch {
+      // Optional dependency not installed or unavailable
+    }
+  }
+
   return names[0];
 }
 
-const YT_DLP_PATH = resolveBinary(['yt-dlp.exe', 'yt-dlp']);
-const FFMPEG_PATH = resolveBinary(['ffmpeg.exe', 'ffmpeg']);
-const FFPROBE_PATH = resolveBinary(['ffprobe.exe', 'ffprobe']);
+const YT_DLP_PATH = resolveBinary('yt-dlp');
+const FFMPEG_PATH = resolveBinary('ffmpeg', () => require('ffmpeg-static'));
+const FFPROBE_PATH = resolveBinary('ffprobe', () => require('ffprobe-static').path);
 const FFMPEG_DIR = path.isAbsolute(FFMPEG_PATH) ? path.dirname(FFMPEG_PATH) : null;
 const NODE_PATH = process.execPath;
 
@@ -136,6 +169,8 @@ module.exports = {
   ROOT_DIR,
   BIN_DIR,
   DOWNLOADS_DIR,
+  IS_NETLIFY,
+  DEFAULT_CONCURRENCY,
   YT_DLP_PATH,
   FFMPEG_PATH,
   FFPROBE_PATH,
